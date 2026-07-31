@@ -25,11 +25,19 @@ export default function SolicitudCard({ solicitud, onRefresh }) {
   const handleGenerar = async () => {
     setBusy(true)
     try {
-      const res = await dashboardService.generarCodigo(solicitud.id, user.id)
-      toast.success(`Código generado: ${res.codigo}`)
+      if (solicitud.accion === 'EDITAR') {
+        await dashboardService.aprobarEditarDirecto(solicitud.id, user.id)
+        toast.success('Cambios aprobados. El usuario recibirá notificación por correo.')
+      } else if (solicitud.accion === 'ELIMINAR') {
+        await dashboardService.aprobarEliminarDirecto(solicitud.id, user.id)
+        toast.success('Usuario eliminado. Se notificó por correo.')
+      } else {
+        const res = await dashboardService.generarCodigo(solicitud.id, user.id)
+        toast.success(`Código generado: ${res.codigo}`)
+      }
       onRefresh?.()
     } catch (e) {
-      toast.error(e.response?.data || 'Error al generar código')
+      toast.error(e.response?.data || 'Error al aprobar')
     } finally { setBusy(false) }
   }
 
@@ -114,7 +122,10 @@ export default function SolicitudCard({ solicitud, onRefresh }) {
         <div className="flex gap-2 mt-4 pt-3 border-t border-surface-100">
           <button onClick={handleGenerar} disabled={busy} className="btn-success flex-1 justify-center">
             <CheckCircle size={15} />
-            {busy ? 'Generando…' : 'Aprobar y generar código'}
+            {busy ? 'Aprobando…'
+              : solicitud.accion === 'EDITAR'   ? 'Aprobar cambios'
+              : solicitud.accion === 'ELIMINAR' ? 'Aprobar eliminación'
+              : 'Aprobar y generar código'}
           </button>
           <button onClick={handleRechazar} disabled={busy} className="btn-danger flex-1 justify-center">
             <XCircle size={15} />

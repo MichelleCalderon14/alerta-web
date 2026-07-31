@@ -21,7 +21,7 @@ export default function LoginPage() {
       toast.success('Bienvenido al panel de control')
       navigate('/')
     } catch (err) {
-      const msg = err.message || err.response?.data || 'Error de autenticación'
+      const msg = err.response?.data || err.message || 'Error de autenticación'
       setError(msg)
       toast.error(msg)
     }
@@ -34,12 +34,12 @@ export default function LoginPage() {
         <div className="w-16 h-16 bg-brand-600 rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-brand-600/30">
           <Bell size={32} className="text-white" />
         </div>
-        <h1 className="text-2xl font-bold text-ink-primary">Alerta Cuenca</h1>
+        <h1 className="text-2xl font-bold text-brand-700">Alerta Cuenca</h1>
         <p className="text-sm text-ink-secondary mt-1">Centro de Control Administrativo</p>
       </div>
 
       {/* Card */}
-      <div className="card border border-surface-500/60 shadow-2xl">
+      <div className="card border-2 border-brand-200 shadow-2xl">
         <div className="flex items-center gap-2 mb-6 pb-4 border-b border-surface-500/40">
           <Shield size={16} className="text-brand-500" />
           <p className="text-sm text-ink-secondary">Acceso restringido al panel de administración</p>

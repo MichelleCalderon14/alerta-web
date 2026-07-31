@@ -4,18 +4,31 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Azul institucional
+        // Verde institucional Jardín Azuayo
         brand: {
-          50:  '#EBF2FF',
-          100: '#C9DCFF',
-          200: '#95BCFF',
-          300: '#5C9AF0',
-          400: '#2E74D9',
-          500: '#1357BE',
-          600: '#004A99',
-          700: '#003A78',
-          800: '#002A57',
-          900: '#001B38',
+          50:  '#E8F5ED',
+          100: '#C3E6D2',
+          200: '#97D3AE',
+          300: '#64BB89',
+          400: '#3A9F6C',
+          500: '#227D52',
+          600: '#145632',
+          700: '#0F4527',
+          800: '#0A331D',
+          900: '#051F12',
+        },
+        // Azul institucional (Info) — paleta oficial Jardín Azuayo
+        blue: {
+          50:  '#EEF8FF',
+          100: '#D2ECFF',
+          200: '#C2E5FF',
+          300: '#AFDDFF',
+          400: '#69BFFE',
+          500: '#44B0FF',
+          600: '#20A1FF',
+          700: '#1A7EC8',
+          800: '#0D446C',
+          900: '#0A3655',
         },
         // Superficies claras (slate)
         surface: {

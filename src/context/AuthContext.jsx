@@ -14,8 +14,8 @@ export function AuthProvider({ children }) {
     setLoading(true)
     try {
       const data = await authService.login(correo, contrasena)
-      if (data.rol !== 'SUPER_ADMIN') {
-        throw new Error('Acceso restringido. Solo SUPER_ADMIN puede acceder al panel web.')
+      if (data.rol !== 'SUPER_ADMIN' && data.rol !== 'ADMIN') {
+        throw new Error('Acceso restringido. Solo administradores pueden acceder al panel web.')
       }
       localStorage.setItem('alerta_user', JSON.stringify(data))
       setUser(data)

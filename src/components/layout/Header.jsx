@@ -31,7 +31,7 @@ export default function Header({ onRefresh, refreshing, wsConectado }) {
             {wsConectado
               ? <Wifi size={12} />
               : <WifiOff size={12} />}
-            {wsConectado ? 'Tiempo real' : 'Sin conexión WS'}
+            {wsConectado ? 'Tiempo real' : 'Modo manual'}
           </span>
         )}
 

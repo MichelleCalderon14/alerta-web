@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Client } from '@stomp/stompjs'
 
 // Construye la URL WebSocket nativa: http://... → ws://...
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8081').replace(/\/+$/, '')
+const API_BASE = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:8081`).replace(/\/+$/, '')
 const WS_URL   = API_BASE.replace(/^http/, 'ws') + '/ws-stomp'
 
 function playAlertSound() {

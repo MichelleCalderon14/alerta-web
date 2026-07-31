@@ -1,9 +1,13 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { RefreshCw, FileText } from 'lucide-react'
 import SolicitudCard from '../components/solicitudes/SolicitudCard'
 import { PageLoader } from '../components/ui/Loader'
 import { dashboardService } from '../services/dashboardService'
 import toast from 'react-hot-toast'
+import { Client } from '@stomp/stompjs'
+
+const API_BASE = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:8081`).replace(/\/+$/, '')
+const WS_URL   = API_BASE.replace(/^http/, 'ws') + '/ws-stomp'
 
 const FILTROS = [
   { key: 'activas', label: 'Activas' },
@@ -15,28 +19,45 @@ export default function SolicitudesPage() {
   const [filtro, setFiltro]           = useState('activas')
   const [loading, setLoading]         = useState(true)
   const [refreshing, setRefreshing]   = useState(false)
+  const cargarRef = useRef(null)
 
   const cargar = useCallback(async (mostrarLoader = false) => {
     if (mostrarLoader) setLoading(true)
     else setRefreshing(true)
     try {
       const data = await dashboardService.getSolicitudes(filtro)
-      // Normalizar: el backend usa ESCALADA, mostramos PENDIENTE
-      setSolicitudes(data.map(s => ({
+      const normalizadas = data.map(s => ({
         ...s,
         estado: s.estado === 'ESCALADA' ? 'PENDIENTE' : s.estado
-      })))
+      }))
+      setSolicitudes(normalizadas)
+      // Notificar al Sidebar para que actualice el badge inmediatamente
+      const pendientesCount = normalizadas.filter(s => s.estado === 'PENDIENTE').length
+      window.dispatchEvent(new CustomEvent('solicitudes-badge-update', { detail: { count: pendientesCount } }))
     } catch {
       toast.error('Error al cargar solicitudes')
     } finally { setLoading(false); setRefreshing(false) }
   }, [filtro])
 
+  // Mantener ref actualizada sin reconectar STOMP
+  useEffect(() => { cargarRef.current = cargar }, [cargar])
+
   useEffect(() => { cargar(true) }, [cargar])
 
+  // STOMP: recarga automática cuando llega nueva solicitud
   useEffect(() => {
-    const id = setInterval(() => cargar(false), 15_000)
-    return () => clearInterval(id)
-  }, [cargar])
+    const client = new Client({
+      brokerURL:      WS_URL,
+      reconnectDelay: 5000,
+      onConnect: () => {
+        client.subscribe('/topic/solicitudes-super-admin', () => {
+          cargarRef.current?.(false)
+        })
+      },
+    })
+    client.activate()
+    return () => { client.deactivate() }
+  }, [])
 
   const pendientes = solicitudes.filter(s => s.estado === 'PENDIENTE')
   const aprobadas  = solicitudes.filter(s => s.estado === 'APROBADA')

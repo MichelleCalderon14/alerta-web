@@ -2,24 +2,38 @@ import { useState, useEffect, useRef } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { dashboardService } from '../../services/dashboardService'
+import { geozonaService } from '../../services/geozonaService'
 import {
   LayoutDashboard, Map, Users, FileText, History,
-  Shield, KeyRound, ChevronLeft, ChevronRight, LogOut
+  Shield, KeyRound, ChevronLeft, ChevronRight, LogOut, AlertTriangle, Hexagon
 } from 'lucide-react'
 
-const NAV = [
-  { to: '/',            icon: LayoutDashboard, label: 'Dashboard'    },
-  { to: '/mapa',        icon: Map,             label: 'Mapa en vivo' },
-  { to: '/zonas',       icon: Users,           label: 'Zonas'        },
-  { to: '/solicitudes', icon: FileText,        label: 'Solicitudes'  },
-  { to: '/historial',   icon: History,         label: 'Historial'    },
-  { to: '/seguridad',   icon: KeyRound,        label: 'Seguridad'    },
+const NAV_SUPER_ADMIN = [
+  { to: '/',              icon: LayoutDashboard, label: 'Dashboard'         },
+  { to: '/mapa',          icon: Map,             label: 'Mapa en vivo'      },
+  { to: '/zonas',         icon: Users,           label: 'Zonas'             },
+  { to: '/solicitudes',   icon: FileText,        label: 'Solicitudes'       },
+  { to: '/eventos',       icon: AlertTriangle,   label: 'Eventos'           },
+  { to: '/geozonas-aprobar', icon: Hexagon,      label: 'Aprobar Geozonas'  },
+  { to: '/historial',     icon: History,         label: 'Historial'         },
+  { to: '/seguridad',     icon: KeyRound,        label: 'Seguridad'         },
+]
+
+// Panel limitado para ADMIN de zona: solo lo suyo, nada de gestión de usuarios/seguridad
+const NAV_ADMIN = [
+  { to: '/mis-solicitudes', icon: FileText,      label: 'Mis Solicitudes'   },
+  { to: '/mis-eventos',     icon: AlertTriangle,  label: 'Eventos'           },
+  { to: '/geozonas',        icon: Hexagon,        label: 'Geozonas'          },
 ]
 
 export default function Sidebar({ collapsed, onToggle }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const [pendientes, setPendientes] = useState(0)
+  const esSuperAdmin = user?.rol === 'SUPER_ADMIN'
+  const NAV = esSuperAdmin ? NAV_SUPER_ADMIN : NAV_ADMIN
+  const [pendientesSeguridad, setPendientesSeguridad] = useState(0)
+  const [pendientesSolicitudes, setPendientesSolicitudes] = useState(0)
+  const [pendientesGeozonas, setPendientesGeozonas] = useState(0)
   const prevPendientesRef = useRef(0)
 
   // Solicitar permiso de notificaciones una sola vez al montar
@@ -29,9 +43,9 @@ export default function Sidebar({ collapsed, onToggle }) {
     }
   }, [])
 
-  // Polling de solicitudes pendientes cada 60 s
+  // Polling de solicitudes escaladas (Seguridad) cada 60 s — solo SUPER_ADMIN
   useEffect(() => {
-    if (!user?.id) return
+    if (!user?.id || !esSuperAdmin) return
     const cargar = () =>
       dashboardService.getSolicitudesEscaladas(user.id)
         .then(data => {
@@ -43,13 +57,52 @@ export default function Sidebar({ collapsed, onToggle }) {
             })
           }
           prevPendientesRef.current = nuevo
-          setPendientes(nuevo)
+          setPendientesSeguridad(nuevo)
         })
         .catch(() => {})
     cargar()
     const id = setInterval(cargar, 60_000)
     return () => clearInterval(id)
-  }, [user?.id])
+  }, [user?.id, esSuperAdmin])
+
+  // Poll cada 3s — solo SUPER_ADMIN, lee usuario desde localStorage para evitar timing issues
+  useEffect(() => {
+    if (!esSuperAdmin) return
+    const fetchCount = () => {
+      try {
+        const stored = JSON.parse(localStorage.getItem('alerta_user') || 'null')
+        if (!stored?.id) return
+        dashboardService.getSolicitudes('activas')
+          .then(data => {
+            const n = data.filter(s => s.estado === 'PENDIENTE' || s.estado === 'ESCALADA').length
+            setPendientesSolicitudes(n)
+          })
+          .catch(() => {})
+      } catch {}
+    }
+    fetchCount()
+    const id = setInterval(fetchCount, 3_000)
+    return () => clearInterval(id)
+  }, [])
+
+  // SolicitudesPage avisa inmediatamente al aprobar/rechazar (sin esperar el poll)
+  useEffect(() => {
+    const handler = (e) => setPendientesSolicitudes(e.detail.count)
+    window.addEventListener('solicitudes-badge-update', handler)
+    return () => window.removeEventListener('solicitudes-badge-update', handler)
+  }, [])
+
+  // Poll de geozonas pendientes cada 15s — solo SUPER_ADMIN
+  useEffect(() => {
+    if (!user?.id || !esSuperAdmin) return
+    const cargar = () =>
+      geozonaService.pendientes(user.id)
+        .then(data => setPendientesGeozonas(data.length))
+        .catch(() => {})
+    cargar()
+    const id = setInterval(cargar, 15_000)
+    return () => clearInterval(id)
+  }, [user?.id, esSuperAdmin])
 
   const handleLogout = () => { logout(); navigate('/login') }
 
@@ -76,7 +129,11 @@ export default function Sidebar({ collapsed, onToggle }) {
       {/* Navegación */}
       <nav className="flex-1 py-4 space-y-0.5 px-2 overflow-y-auto">
         {NAV.map(({ to, icon: Icon, label }) => {
-          const tieneBadge = to === '/seguridad' && pendientes > 0
+          const badgeCount =
+            to === '/seguridad'         ? pendientesSeguridad :
+            to === '/solicitudes'       ? pendientesSolicitudes :
+            to === '/geozonas-aprobar'  ? pendientesGeozonas : 0
+          const tieneBadge = badgeCount > 0
           return (
             <NavLink
               key={to}
@@ -96,7 +153,7 @@ export default function Sidebar({ collapsed, onToggle }) {
               {!collapsed && tieneBadge && (
                 <span className="bg-red-500 text-white text-[10px] font-bold
                                  px-1.5 py-0.5 rounded-full min-w-[18px] text-center animate-pulse">
-                  {pendientes}
+                  {badgeCount}
                 </span>
               )}
               {collapsed && tieneBadge && (
@@ -125,7 +182,7 @@ export default function Sidebar({ collapsed, onToggle }) {
               <p className="text-xs font-semibold text-ink-primary truncate">{user?.nombre}</p>
               <div className="flex items-center gap-1">
                 <Shield size={10} className="text-brand-600" />
-                <p className="text-xs text-brand-700 font-medium">SUPER_ADMIN</p>
+                <p className="text-xs text-brand-700 font-medium">{user?.rol}</p>
               </div>
             </div>
           </div>

@@ -37,7 +37,7 @@ export default function PanelSOS() {
               </div>
               <p className="text-xs text-ink-secondary font-medium">Sin alertas activas</p>
               <p className="text-xs text-ink-muted mt-0.5">
-                {wsConectado ? 'Escuchando en tiempo real…' : 'Reconectando…'}
+                {wsConectado ? 'Escuchando en tiempo real…' : 'Actualización manual'}
               </p>
             </div>
           ) : (
@@ -85,7 +85,7 @@ export default function PanelSOS() {
         <div className="flex items-center gap-2">
           {/* Indicador WebSocket */}
           <div className={`w-2 h-2 rounded-full ${wsConectado ? 'bg-green-400 animate-pulse' : 'bg-surface-300'}`}
-               title={wsConectado ? 'Tiempo real activo' : 'Sin conexión'} />
+               title={wsConectado ? 'Tiempo real activo' : 'Modo manual'} />
           {expandido ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
         </div>
       </button>

@@ -51,25 +51,12 @@ export function SosProvider({ children }) {
     }
   }, [])
 
-  // ── Cargar alertas persistidas en DB al montar y refrescar cada 60 s ──
-  useEffect(() => {
-    if (!user) return
-    const sincronizar = () =>
-      dashboardService.getAlertasActivas()
-        .then(data => {
-          setAlertasActivas(prev => {
-            // Mantener alertas recibidas por STOMP que aún no están en DB (id null)
-            const sinId = prev.filter(a => !a.id)
-            const ids   = new Set(data.map(d => d.id))
-            // Combinar: DB (con estado real) + sin-ID (solo STOMP)
-            return [...data, ...sinId.filter(a => !ids.has(a.id))]
-          })
-        })
-        .catch(err => console.warn('[SOS] Error sincronizando alertas:', err))
-    if (!cargadoRef.current) { cargadoRef.current = true; sincronizar() }
-    const id = setInterval(sincronizar, 60_000)
-    return () => clearInterval(id)
-  }, [user])
+  // idsConocidosRef: IDs de alerta ya vistos — permite detectar cuáles son
+  // GENUINAMENTE nuevas entre un sondeo y otro, para sonar la sirena por esta
+  // vía de respaldo aunque el WebSocket esté caído (no depender solo del push
+  // en vivo — el WS puede desconectarse sin que el resto del panel deje de
+  // funcionar, ej. con Cloudflare Tunnel).
+  const idsConocidosRef = useRef(new Set())
 
   // ── Sirena ──────────────────────────────────────────────────────────────
   const iniciarSirena = useCallback(() => {
@@ -125,6 +112,43 @@ export function SosProvider({ children }) {
   useEffect(() => () => {
     if (sirenRef.current) { try { sirenRef.current.pause() } catch { /* ignorar */ } }
   }, [])
+
+  // ── Cargar alertas persistidas en DB al montar y refrescar cada 15 s ──
+  // 15s (antes 60s) para que el respaldo se sienta prácticamente en vivo si el
+  // WebSocket está caído — sin depender de que alguien recargue la página.
+  useEffect(() => {
+    if (!user) return
+    let primeraCarga = true
+    const sincronizar = () =>
+      dashboardService.getAlertasActivas()
+        .then(data => {
+          if (!primeraCarga) {
+            // "Nueva" = un ID que nunca vimos antes, sin importar en qué estado
+            // esté ahora (puede que ya la haya aceptado otra pestaña/admin en
+            // los segundos entre que se creó y este sondeo) — lo importante es
+            // que a ESTA sesión le llegó por primera vez.
+            const nuevas = data.filter(a => a.id && !idsConocidosRef.current.has(a.id))
+            if (nuevas.length > 0) {
+              setAlertaEmergencia(nuevas[0])
+              iniciarSirena()
+            }
+          }
+          data.forEach(a => { if (a.id) idsConocidosRef.current.add(a.id) })
+          primeraCarga = false
+
+          setAlertasActivas(prev => {
+            // Mantener alertas recibidas por STOMP que aún no están en DB (id null)
+            const sinId = prev.filter(a => !a.id)
+            const ids   = new Set(data.map(d => d.id))
+            // Combinar: DB (con estado real) + sin-ID (solo STOMP)
+            return [...data, ...sinId.filter(a => !ids.has(a.id))]
+          })
+        })
+        .catch(err => console.warn('[SOS] Error sincronizando alertas:', err))
+    if (!cargadoRef.current) { cargadoRef.current = true; sincronizar() }
+    const id = setInterval(sincronizar, 15_000)
+    return () => clearInterval(id)
+  }, [user, iniciarSirena])
 
   // ── Callback WebSocket ───────────────────────────────────────────────────
   const onNuevaAlerta = useCallback((ubicacion) => {

@@ -287,11 +287,12 @@ export default function ZonaPanel({ zona, onVerEnMapa, onRefresh, onAgregarUsuar
 // ─────────────────────────────────────────────────────────────────────────────
 function UsuarioRow({ usuario, onRefresh, admins = [] }) {
   const { user: superAdmin } = useAuth()
-  const [menuOpen,         setMenuOpen]         = useState(false)
-  const [procesando,       setProcesando]        = useState(false)
-  const [modalEditar,      setModalEditar]       = useState(false)
-  const [modalDetalle,     setModalDetalle]      = useState(false)
-  const [modalCambiarGrupo, setModalCambiarGrupo] = useState(false)
+  const [menuOpen,          setMenuOpen]          = useState(false)
+  const [procesando,        setProcesando]         = useState(false)
+  const [modalEditar,       setModalEditar]        = useState(false)
+  const [modalDetalle,      setModalDetalle]       = useState(false)
+  const [modalCambiarGrupo, setModalCambiarGrupo]  = useState(false)
+  const [modalEliminar,     setModalEliminar]      = useState(false)
 
   const isAdmin   = usuario.rol === 'ADMIN' || usuario.rol === 'SUPER_ADMIN'
   const isSuAdmin = usuario.rol === 'SUPER_ADMIN'
@@ -316,10 +317,24 @@ function UsuarioRow({ usuario, onRefresh, admins = [] }) {
     `¿Resetear contraseña de ${usuario.nombre}? Se generará una contraseña temporal y se enviará a ${usuario.correo}.`
   )
 
-  const handleEliminar = () => accion(
-    () => dashboardService.eliminarUsuario(usuario.id, superAdmin.id),
-    `¿Eliminar al usuario ${usuario.nombre} (${usuario.correo})? Esta acción no se puede deshacer.`
-  )
+  const handleEliminar = () => {
+    setMenuOpen(false)
+    setModalEliminar(true)
+  }
+
+  const confirmarEliminar = async (motivo) => {
+    setModalEliminar(false)
+    setProcesando(true)
+    try {
+      await dashboardService.eliminarUsuario(usuario.id, superAdmin.id, motivo)
+      onRefresh?.()
+    } catch (err) {
+      const msg = err.response?.data
+      toast.error(typeof msg === 'string' ? msg : 'Error al eliminar el usuario')
+    } finally {
+      setProcesando(false)
+    }
+  }
 
   const handleCambiarRol = () => {
     const nuevoRol = usuario.rol === 'ADMIN' ? 'USER' : 'ADMIN'
@@ -357,74 +372,80 @@ function UsuarioRow({ usuario, onRefresh, admins = [] }) {
 
         <Badge value={usuario.rol} />
 
-        {/* Menú de acciones — no para SUPER_ADMIN */}
-        {!isSuAdmin && (
-          <div className="relative">
-            <button
-              onClick={() => setMenuOpen(o => !o)}
-              disabled={procesando}
-              className="w-7 h-7 rounded-md flex items-center justify-center text-ink-muted
-                         hover:bg-surface-200 hover:text-ink-secondary transition-colors disabled:opacity-40"
-            >
-              {procesando
-                ? <Loader2 size={14} className="animate-spin" />
-                : <MoreVertical size={14} />}
-            </button>
+        {/* Menú de acciones — reducido para SUPER_ADMIN (solo ver info y cambiar de grupo) */}
+        <div className="relative">
+          <button
+            onClick={() => setMenuOpen(o => !o)}
+            disabled={procesando}
+            className="w-7 h-7 rounded-md flex items-center justify-center text-ink-muted
+                       hover:bg-surface-200 hover:text-ink-secondary transition-colors disabled:opacity-40"
+          >
+            {procesando
+              ? <Loader2 size={14} className="animate-spin" />
+              : <MoreVertical size={14} />}
+          </button>
 
-            {menuOpen && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 top-8 z-20 bg-white border border-surface-200 rounded-xl
-                                shadow-lg py-1 min-w-[190px] text-sm">
-                  <button
-                    onClick={() => { setMenuOpen(false); setModalDetalle(true) }}
-                    className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
-                  >
-                    <Eye size={13} className="text-brand-600" />
-                    Ver información
-                  </button>
-                  <button
-                    onClick={() => { setMenuOpen(false); setModalEditar(true) }}
-                    className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
-                  >
-                    <Pencil size={13} className="text-ink-muted" />
-                    Editar datos
-                  </button>
-                  <button
-                    onClick={handleResetear}
-                    className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
-                  >
-                    <KeyRound size={13} className="text-amber-600" />
-                    Resetear contraseña
-                  </button>
-                  <button
-                    onClick={handleCambiarRol}
-                    className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
-                  >
-                    {usuario.rol === 'ADMIN'
-                      ? <><UserMinus size={13} className="text-blue-600" /> Quitar rol de Admin</>
-                      : <><UserPlus  size={13} className="text-blue-600" /> Ascender a Admin</>}
-                  </button>
-                  <button
-                    onClick={() => { setMenuOpen(false); setModalCambiarGrupo(true) }}
-                    className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
-                  >
-                    <Building2 size={13} className="text-orange-500" />
-                    Cambiar de grupo
-                  </button>
-                  <div className="border-t border-surface-100 my-1" />
-                  <button
-                    onClick={handleEliminar}
-                    className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-red-50 text-red-600"
-                  >
-                    <Trash2 size={13} />
-                    Eliminar usuario
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
+          {menuOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+              <div className="absolute right-0 top-8 z-20 bg-white border border-surface-200 rounded-xl
+                              shadow-lg py-1 min-w-[190px] text-sm">
+                <button
+                  onClick={() => { setMenuOpen(false); setModalDetalle(true) }}
+                  className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
+                >
+                  <Eye size={13} className="text-brand-600" />
+                  Ver información
+                </button>
+                {!isSuAdmin && (
+                  <>
+                    <button
+                      onClick={() => { setMenuOpen(false); setModalEditar(true) }}
+                      className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
+                    >
+                      <Pencil size={13} className="text-ink-muted" />
+                      Editar datos
+                    </button>
+                    <button
+                      onClick={handleResetear}
+                      className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
+                    >
+                      <KeyRound size={13} className="text-amber-600" />
+                      Resetear contraseña
+                    </button>
+                    <button
+                      onClick={handleCambiarRol}
+                      className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
+                    >
+                      {usuario.rol === 'ADMIN'
+                        ? <><UserMinus size={13} className="text-blue-600" /> Quitar rol de Admin</>
+                        : <><UserPlus  size={13} className="text-blue-600" /> Ascender a Admin</>}
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={() => { setMenuOpen(false); setModalCambiarGrupo(true) }}
+                  className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-surface-50 text-ink-primary"
+                >
+                  <Building2 size={13} className="text-orange-500" />
+                  Cambiar de grupo
+                </button>
+                {!isSuAdmin && (
+                  <>
+                    <div className="border-t border-surface-100 my-1" />
+                    <button
+                      onClick={handleEliminar}
+                      className="flex items-center gap-2.5 w-full px-3 py-2 hover:bg-red-50 text-red-600"
+                    >
+                      <Trash2 size={13} />
+                      Eliminar usuario
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Modal detalle del usuario/admin */}
@@ -455,7 +476,124 @@ function UsuarioRow({ usuario, onRefresh, admins = [] }) {
           onSave={() => { setModalCambiarGrupo(false); onRefresh?.() }}
         />
       )}
+
+      {modalEliminar && (
+        <EliminarUsuarioModal
+          usuario={usuario}
+          onClose={() => setModalEliminar(false)}
+          onConfirm={confirmarEliminar}
+        />
+      )}
     </>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Modal: Seleccionar motivo de eliminación de usuario
+// ─────────────────────────────────────────────────────────────────────────────
+const MOTIVOS_ELIMINAR = [
+  'Incumplimiento de normas de la comunidad',
+  'Datos incorrectos o fraudulentos',
+  'Solicitud del propio usuario',
+  'Usuario duplicado',
+  'Ya no pertenece a la zona',
+]
+
+function EliminarUsuarioModal({ usuario, onClose, onConfirm }) {
+  const [seleccionado, setSeleccionado] = useState('')
+  const [otroTexto,    setOtroTexto]    = useState('')
+  const esOtro = seleccionado === 'otro'
+  const motivoFinal = esOtro ? otroTexto.trim() : seleccionado
+
+  const handleConfirmar = () => {
+    if (!motivoFinal) return
+    onConfirm(motivoFinal)
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-md">
+        {/* Cabecera */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-surface-200">
+          <div className="flex items-center gap-2 text-red-600">
+            <Trash2 size={18} />
+            <span className="font-semibold text-base">Eliminar usuario</span>
+          </div>
+          <button onClick={onClose} className="text-ink-muted hover:text-ink-base">
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Cuerpo */}
+        <div className="px-5 py-4 space-y-4">
+          <p className="text-sm text-ink-muted">
+            Estás eliminando a <span className="font-semibold text-ink-base">{usuario.nombre} {usuario.apellido ?? ''}</span>.
+            Esta acción no se puede deshacer.
+          </p>
+          <p className="text-sm font-medium text-ink-base">Selecciona el motivo:</p>
+
+          <div className="space-y-2">
+            {MOTIVOS_ELIMINAR.map(m => (
+              <label key={m} className="flex items-center gap-2 cursor-pointer text-sm text-ink-base">
+                <input
+                  type="radio"
+                  name="motivo"
+                  value={m}
+                  checked={seleccionado === m}
+                  onChange={() => setSeleccionado(m)}
+                  className="accent-red-600"
+                />
+                {m}
+              </label>
+            ))}
+
+            {/* Opción "Otro" */}
+            <label className="flex items-center gap-2 cursor-pointer text-sm text-ink-base">
+              <input
+                type="radio"
+                name="motivo"
+                value="otro"
+                checked={esOtro}
+                onChange={() => setSeleccionado('otro')}
+                className="accent-red-600"
+              />
+              Otro motivo…
+            </label>
+
+            {esOtro && (
+              <textarea
+                autoFocus
+                rows={3}
+                placeholder="Describe el motivo de eliminación"
+                value={otroTexto}
+                onChange={e => setOtroTexto(e.target.value)}
+                className="w-full mt-1 px-3 py-2 text-sm border border-surface-300 rounded-lg
+                           focus:outline-none focus:ring-2 focus:ring-red-400 resize-none"
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Botones */}
+        <div className="flex gap-2 justify-end px-5 py-4 border-t border-surface-200">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm rounded-lg border border-surface-300
+                       text-ink-muted hover:bg-surface-50 transition-colors"
+          >
+            Cancelar
+          </button>
+          <button
+            onClick={handleConfirmar}
+            disabled={!motivoFinal}
+            className="px-4 py-2 text-sm rounded-lg bg-red-600 text-white font-medium
+                       hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            Eliminar usuario
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 

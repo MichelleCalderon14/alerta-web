@@ -1,11 +1,18 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { RefreshCw, Bell, Map, Eye, EyeOff, Volume2, VolumeX, MapPin, X, Clock, Navigation } from 'lucide-react'
+import { RefreshCw, Bell, Map, Eye, EyeOff, Volume2, VolumeX, MapPin, X, Clock, Navigation, Flag } from 'lucide-react'
+
 import MapaPrincipal from '../components/mapa/MapaPrincipal'
 import { getCoordsZona } from '../components/zonas/ZonaPanel'
 import { dashboardService } from '../services/dashboardService'
+import { geozonaService } from '../services/geozonaService'
 import { useSos } from '../context/SosContext'
 import toast from 'react-hot-toast'
+import { Client } from '@stomp/stompjs'
+
+const API_BASE = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:8081`).replace(/\/+$/, '')
+const WS_URL   = API_BASE.replace(/^http/, 'ws') + '/ws-stomp'
+const BACKEND  = API_BASE
 
 const ESTADO_STYLE = {
   ACTIVA:   'bg-red-50 text-red-700 border-red-200',
@@ -18,10 +25,13 @@ export default function MapaPage() {
 
   const [alertasHistoricas, setAlertasHistoricas] = useState([])
   const [zonas,      setZonas]      = useState([])
+  const [geozonas,   setGeozonas]   = useState([])
   const [loading,    setLoading]    = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [mostrarAlertas, setMostrarAlertas] = useState(true)
   const [mostrarZonas,   setMostrarZonas]   = useState(true)
+  const [mostrarEventos, setMostrarEventos] = useState(true)
+  const [eventos,        setEventos]        = useState([])
   const [zonaFiltro, setZonaFiltro] = useState('')
   const [panelVisible, setPanelVisible] = useState(true)
 
@@ -91,6 +101,35 @@ export default function MapaPage() {
     } finally { setLoading(false); setRefreshing(false) }
   }, [zonaFiltro])
 
+  const cargarGeozonas = useCallback(() => {
+    geozonaService.aprobadasFusionadas().then(setGeozonas).catch(() => {})
+  }, [])
+
+  useEffect(() => { cargarGeozonas() }, [cargarGeozonas])
+
+  // STOMP: cuando el super admin aprueba/elimina una geozona, se ve al instante
+  // en el mapa sin necesidad de recargar la página.
+  useEffect(() => {
+    const client = new Client({
+      brokerURL: WS_URL,
+      reconnectDelay: 5000,
+      onConnect: () => {
+        client.subscribe('/topic/geozonas-actualizadas', () => cargarGeozonas())
+      },
+    })
+    client.activate()
+    return () => { client.deactivate() }
+  }, [cargarGeozonas])
+
+  const cargarEventos = useCallback(() => {
+    fetch(`${BACKEND}/api/eventos/aprobados`)
+      .then(r => r.json())
+      .then(data => setEventos(Array.isArray(data) ? data : []))
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => { cargarEventos() }, [cargarEventos])
+
   useEffect(() => { cargar(true) }, [cargar])
   useEffect(() => {
     const id = setInterval(() => cargar(false), 60_000)
@@ -141,6 +180,16 @@ export default function MapaPage() {
           Zonas ({zonas.length})
         </button>
 
+        <button onClick={() => setMostrarEventos(v => !v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all
+                  ${mostrarEventos
+                    ? 'bg-orange-50 border-orange-200 text-orange-700'
+                    : 'bg-white border-surface-200 text-ink-muted'}`}>
+          {mostrarEventos ? <Eye size={13} /> : <EyeOff size={13} />}
+          <Flag size={13} />
+          Eventos ({eventos.length})
+        </button>
+
         <select
           value={zonaFiltro}
           onChange={e => {
@@ -173,7 +222,7 @@ export default function MapaPage() {
             ? 'bg-brand-50 border-brand-200 text-brand-700'
             : 'bg-amber-50 border-amber-200 text-amber-700'}`}>
           <span className={`w-1.5 h-1.5 rounded-full ${wsConectado ? 'bg-brand-500 animate-pulse' : 'bg-amber-500'}`} />
-          {wsConectado ? 'Tiempo real' : 'Reconectando…'}
+          {wsConectado ? 'Tiempo real' : 'Modo manual'}
         </span>
 
 
@@ -196,6 +245,12 @@ export default function MapaPage() {
         <div className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full bg-blue-500 border border-blue-300" />
           Zona
+        </div>
+        <div className="flex items-center gap-1.5">
+          <img src="/icons/ic_homicidio.png" className="w-4 h-4 rounded-full" alt="" />
+          <img src="/icons/ic_ataque_armado.png" className="w-4 h-4 rounded-full" alt="" />
+          <img src="/icons/ic_localidades_criminales.png" className="w-4 h-4 rounded-full" alt="" />
+          Eventos
         </div>
         {!loading && (
           <span className="ml-auto text-ink-muted">
@@ -301,10 +356,13 @@ export default function MapaPage() {
             <MapaPrincipal
               alertas={alertasFiltradas}
               zonas={zonasFiltradas}
+              geozonas={geozonas}
               alertasRealTime={alertasRTMapa}
               centerOverride={centerOverride}
               alturaClase="h-full"
               alertaSosEnFoco={alertaSosEnFoco}
+              eventos={mostrarEventos ? eventos : []}
+              onRefrescarEventos={cargarEventos}
             />
           )}
         </div>

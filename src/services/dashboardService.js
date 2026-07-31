@@ -39,6 +39,28 @@ export const dashboardService = {
   aprobarCambioTelefono: (solicitudId, superAdminId) =>
     api.post(`/super-admin/aprobar-cambio-telefono/${solicitudId}`, { superAdminId }).then(r => r.data),
 
+  aprobarEditarDirecto: (solicitudId, superAdminId) =>
+    api.post(`/super-admin/aprobar-editar/${solicitudId}`, { superAdminId }).then(r => r.data),
+
+  aprobarEliminarDirecto: (solicitudId, superAdminId) =>
+    api.post(`/super-admin/aprobar-eliminar/${solicitudId}`, { superAdminId }).then(r => r.data),
+
+  // ── Eventos Comunitarios ──────────────────────────────────────────────────
+  getEventosPendientes: (superAdminId) =>
+    api.get('/eventos/pendientes', { params: { superAdminId } }).then(r => r.data),
+
+  getEventosAprobados: () =>
+    api.get('/eventos/aprobados').then(r => r.data),
+
+  aprobarEvento: (eventoId, superAdminId, edicion) =>
+    api.put(`/eventos/${eventoId}/aprobar`, edicion, { params: { superAdminId } }).then(r => r.data),
+
+  rechazarEvento: (eventoId, superAdminId) =>
+    api.put(`/eventos/${eventoId}/rechazar`, {}, { params: { superAdminId } }).then(r => r.data),
+
+  reportarEvento: (datos) =>
+    api.post('/eventos/reportar', datos).then(r => r.data),
+
   rechazarSolicitudAdmin: (solicitudId, superAdminId, motivo = '') =>
     api.post(`/super-admin/rechazar/${solicitudId}`, { superAdminId, motivo }).then(r => r.data),
 
@@ -53,8 +75,8 @@ export const dashboardService = {
   resetearContrasena: (usuarioId, superAdminId) =>
     api.post(`/super-admin/resetear-contrasena/${usuarioId}`, { superAdminId }).then(r => r.data),
 
-  eliminarUsuario: (usuarioId, superAdminId) =>
-    api.delete(`/super-admin/eliminar-usuario/${usuarioId}`, { data: { superAdminId } }).then(r => r.data),
+  eliminarUsuario: (usuarioId, superAdminId, motivo) =>
+    api.delete(`/super-admin/eliminar-usuario/${usuarioId}`, { data: { superAdminId, motivo } }).then(r => r.data),
 
   cambiarRol: (usuarioId, nuevoRol, superAdminId) =>
     api.put(`/super-admin/cambiar-rol/${usuarioId}`, { superAdminId, nuevoRol }).then(r => r.data),
